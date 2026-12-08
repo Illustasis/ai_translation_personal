@@ -1,0 +1,23 @@
+name: Generate signing key
+
+on:
+  workflow_dispatch:
+
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate keystore
+        run: |
+          mkdir -p out
+          keytool -genkeypair -v \
+            -keystore out/release.jks \
+            -alias jpzh \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass jpzh2026 -keypass jpzh2026 \
+            -dname "CN=JpZhSub, OU=Personal, O=JpZhSub, L=Beijing, ST=Beijing, C=CN"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signing-key
+          path: out/release.jks

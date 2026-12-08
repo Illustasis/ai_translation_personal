@@ -5,9 +5,25 @@ plugins {
 
 val withWhisper = (project.findProperty("localWhisper") as String?)?.toBoolean() ?: false
 
+// 固定签名：仓库里有 keystore/release.jks 就用它，这样每次出的 APK 签名一致，
+// 可以直接覆盖安装，不用卸载丢配置。没有就退回 CI 的临时 debug 签名（每次都不一样）。
+val stableKeyStore = rootProject.file("keystore/release.jks")
+val hasStableKey = stableKeyStore.exists()
+
 android {
     namespace = "io.github.jpzh"
     compileSdk = 34
+
+    signingConfigs {
+        if (hasStableKey) {
+            create("stable") {
+                storeFile = stableKeyStore
+                storePassword = "jpzh2026"
+                keyAlias = "jpzh"
+                keyPassword = "jpzh2026"
+            }
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.jpzh"
@@ -21,10 +37,17 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            if (hasStableKey) signingConfig = signingConfigs.getByName("stable")
+        }
         getByName("release") {
             isMinifyEnabled = false
             // 自用分发：直接用 debug 签名，装得上就行
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasStableKey) {
+                signingConfigs.getByName("stable")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
