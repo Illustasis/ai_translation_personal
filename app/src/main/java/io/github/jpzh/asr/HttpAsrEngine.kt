@@ -58,31 +58,40 @@ class HttpAsrEngine(
             }
         }
 
+    @Throws(IOException::class)
     private fun parse(raw: String): String? {
         val text = raw.trim()
         if (text.isEmpty()) return null
-        var result = text
-        if (text.startsWith("{")) {
-            try {
-                val obj = JSONObject(text)
-                val t = obj.optString("text", "")
-                if (t.isNotBlank()) {
-                    result = t
-                } else {
-                    val segs = obj.optJSONArray("segments")
-                    if (segs != null) {
-                        val sb = StringBuilder()
-                        for (i in 0 until segs.length()) {
-                            sb.append(segs.getJSONObject(i).optString("text", ""))
-                        }
-                        result = sb.toString()
-                    }
-                }
-            } catch (_: Exception) {
-                result = text
-            }
+
+        // 不是 JSON：说明服务端直接回了纯文本
+        if (!text.startsWith("{")) return clean(text)
+
+        val obj = try {
+            JSONObject(text)
+        } catch (_: Exception) {
+            return null
         }
-        return clean(result)
+
+        // 错误响应：有 message/code/error 但没有 text
+        if (!obj.has("text") && (obj.has("message") || obj.has("code") || obj.has("error"))) {
+            val msg = obj.optString("message", "")
+            throw IOException("ASR 返回错误：${if (msg.isNotBlank()) msg else text.take(160)}")
+        }
+
+        val t = obj.optString("text", "")
+        if (t.isNotBlank()) return clean(t)
+
+        val segs = obj.optJSONArray("segments")
+        if (segs != null && segs.length() > 0) {
+            val sb = StringBuilder()
+            for (i in 0 until segs.length()) {
+                sb.append(segs.getJSONObject(i).optString("text", ""))
+            }
+            return clean(sb.toString())
+        }
+
+        // 空结果也正常：这一段没人说话
+        return null
     }
 
     private fun clean(s: String): String? {
@@ -91,6 +100,9 @@ class HttpAsrEngine(
             .removeSuffix("\"")
             .trim()
         if (t.isEmpty()) return null
+        // 绝对不能把 JSON / 报错对象当字幕往下传（之前就是这么漏进翻译的）
+        if (t.startsWith("{") || t.startsWith("[")) return null
+        if (t.contains("\"code\"") || t.contains("\"message\"")) return null
         // 只有标点/符号
         if (t.none { it.isLetterOrDigit() }) return null
         // whisper 在静音上的经典幻觉

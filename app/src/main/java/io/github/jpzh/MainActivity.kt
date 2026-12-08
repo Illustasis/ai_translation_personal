@@ -34,6 +34,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.jpzh.api.ApiTools
+import io.github.jpzh.mt.LlmTranslator
 import io.github.jpzh.subtitle.OutTarget
 import kotlinx.coroutines.launch
 
@@ -61,6 +63,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var batchStart: Button
     private lateinit var outTargetView: TextView
     private lateinit var fontField: EditText
+    private lateinit var promptField: EditText
 
     private var stylePreview: TextView? = null
 
@@ -239,6 +242,12 @@ class MainActivity : ComponentActivity() {
         asrCard.addView(
             switchRow("附带 language=ja / prompt 字段", Prefs.asrSendLang) { Prefs.asrSendLang = it }
         )
+        asrCard.addView(
+            apiButtonRow(
+                onTest = { testAsr() },
+                onPickModel = { pickModel(asr = true) }
+            )
+        )
         asrCard.addView(note("DeepSeek 只有对话接口、没有语音识别，所以这里必须用另一家（硅基流动有免费额度，或 OpenAI）。"))
         asrCard.addView(note("有些自建 ASR 服务不认 language/prompt 这两个字段会报 400，关掉上面的开关即可。"))
         root.addView(asrCard)
@@ -280,8 +289,33 @@ class MainActivity : ComponentActivity() {
         mtCard.addView(mtUrlField)
         mtCard.addView(mtKeyField)
         mtCard.addView(mtModelField)
+        mtCard.addView(
+            apiButtonRow(
+                onTest = { testChat() },
+                onPickModel = { pickModel(asr = false) }
+            )
+        )
         mtCard.addView(note("默认 deepseek-chat。别用 deepseek-reasoner，它要先推理一大段，字幕会卡好几秒。"))
         root.addView(mtCard)
+
+        // ---- 翻译提示词
+        root.addView(header("翻译提示词"))
+        val promptCard = card()
+        promptCard.addView(note("每次翻译都会把这段作为 system prompt 发过去。默认已经压掉了句末标点、限了长度。"))
+        promptField = multiField(
+            hint = "留空 = 用内置默认",
+            initial = Prefs.mtPrompt,
+            onChanged = { Prefs.mtPrompt = it }
+        )
+        promptCard.addView(promptField)
+        promptCard.addView(
+            button("载入默认提示词（可编辑）", false) {
+                Prefs.mtPrompt = LlmTranslator.DEFAULT_PROMPT
+                setField(promptField, LlmTranslator.DEFAULT_PROMPT)
+                toast("已载入默认提示词，可以自己改")
+            }
+        )
+        root.addView(promptCard)
 
         // ---- 配置档案
         root.addView(header("配置档案"))
@@ -925,6 +959,109 @@ class MainActivity : ComponentActivity() {
         if (f.text.toString() == value) return
         f.setText(value)
         f.setSelection(value.length)
+    }
+
+    private fun multiField(hint: String, initial: String, onChanged: (String) -> Unit): EditText =
+        EditText(this).apply {
+            this.hint = hint
+            setText(initial)
+            setTextColor(c(0xFFE6EDF3))
+            setHintTextColor(c(0xFF55606C))
+            textSize = 12f
+            gravity = Gravity.TOP or Gravity.START
+            minLines = 4
+            maxLines = 10
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(c(0xFF0F151B))
+                setStroke(dp(1), c(0xFF28323C))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, cc: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, cc: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    onChanged(s?.toString().orEmpty())
+                }
+            })
+        }
+
+    private fun apiButtonRow(onTest: () -> Unit, onPickModel: () -> Unit): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, 0)
+        }
+        row.addView(
+            button("测试连接", false) { onTest() },
+            LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(8) }
+        )
+        row.addView(
+            button("选择模型", false) { onPickModel() },
+            LinearLayout.LayoutParams(0, dp(38), 1f)
+        )
+        return row
+    }
+
+    private fun testAsr() {
+        toast("正在测识别接口…")
+        lifecycleScope.launch {
+            try {
+                val ms = ApiTools.testAsr(Prefs.asrUrl, Prefs.asrKey, Prefs.asrModel, Prefs.asrSendLang)
+                alert("识别接口可用", "往返 ${ms}ms\n模型：${Prefs.asrModel}")
+            } catch (e: Exception) {
+                alert("识别接口失败", e.message ?: "未知错误")
+            }
+        }
+    }
+
+    private fun testChat() {
+        toast("正在测翻译接口…")
+        lifecycleScope.launch {
+            try {
+                val ms = ApiTools.testChat(Prefs.mtUrl, Prefs.mtKey, Prefs.mtModel)
+                alert("翻译接口可用", "往返 ${ms}ms\n模型：${Prefs.mtModel}")
+            } catch (e: Exception) {
+                alert("翻译接口失败", e.message ?: "未知错误")
+            }
+        }
+    }
+
+    private fun pickModel(asr: Boolean) {
+        val endpoint = if (asr) Prefs.asrUrl else Prefs.mtUrl
+        val key = if (asr) Prefs.asrKey else Prefs.mtKey
+        toast("正在拉取模型列表…")
+        lifecycleScope.launch {
+            try {
+                val all = ApiTools.fetchModels(endpoint, key)
+                val list = if (asr) {
+                    all.filter { ApiTools.looksLikeAsrModel(it) }.ifEmpty { all }
+                } else {
+                    all
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(if (asr) "识别模型（${list.size}）" else "翻译模型（${list.size}）")
+                    .setItems(list.toTypedArray()) { _, which ->
+                        if (asr) setField(asrModelField, list[which]) else setField(mtModelField, list[which])
+                        toast("已选：${list[which]}")
+                    }
+                    .setNegativeButton("取消", null)
+                    .show()
+            } catch (e: Exception) {
+                alert("拉取模型列表失败", e.message ?: "未知错误")
+            }
+        }
+    }
+
+    private fun alert(title: String, message: String) {
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setMessage(message)
+            .setPositiveButton("知道了", null)
+            .show()
     }
 
     private fun switchRow(title: String, initial: Boolean, onChecked: (Boolean) -> Unit): LinearLayout {

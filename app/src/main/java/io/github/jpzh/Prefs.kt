@@ -78,6 +78,11 @@ object Prefs {
         get() = str("mt_model", "deepseek-chat")
         set(v) = put("mt_model", v)
 
+    /** 翻译用的 system prompt，界面可改；空 = 用内置默认 */
+    var mtPrompt: String
+        get() = str("mt_prompt", "")
+        set(v) = put("mt_prompt", v)
+
     // ---------- 采集 ----------
     /** true = 用麦克风收音；false = 内录 App 播放的声音 */
     var useMic: Boolean
