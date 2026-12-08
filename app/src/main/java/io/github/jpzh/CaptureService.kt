@@ -209,7 +209,7 @@ class CaptureService : Service() {
         while (prevLines.size > 4) prevLines.removeFirst()
 
         withContext(Dispatchers.Main) {
-            overlay?.update(jp, zh, Prefs.bilingual)
+            overlay?.update(jp, zh)
         }
         Ui.zh.value = zh
 

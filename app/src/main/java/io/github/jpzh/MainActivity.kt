@@ -35,7 +35,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import io.github.jpzh.api.ApiTools
-import io.github.jpzh.mt.LlmTranslator
 import io.github.jpzh.subtitle.OutTarget
 import kotlinx.coroutines.launch
 
@@ -301,18 +300,18 @@ class MainActivity : ComponentActivity() {
         // ---- 翻译提示词
         root.addView(header("翻译提示词"))
         val promptCard = card()
-        promptCard.addView(note("每次翻译都会把这段作为 system prompt 发过去。默认已经压掉了句末标点、限了长度。"))
+        promptCard.addView(note("每次翻译都会把这段作为 system prompt 发过去。留空就不发 system，由你自己填。"))
         promptField = multiField(
-            hint = "留空 = 用内置默认",
+            hint = "自己写提示词，留空 = 不发送 system",
             initial = Prefs.mtPrompt,
             onChanged = { Prefs.mtPrompt = it }
         )
         promptCard.addView(promptField)
         promptCard.addView(
-            button("载入默认提示词（可编辑）", false) {
-                Prefs.mtPrompt = LlmTranslator.DEFAULT_PROMPT
-                setField(promptField, LlmTranslator.DEFAULT_PROMPT)
-                toast("已载入默认提示词，可以自己改")
+            button("清空提示词", false) {
+                Prefs.mtPrompt = ""
+                setField(promptField, "")
+                toast("已清空，之后只发 user 消息")
             }
         )
         root.addView(promptCard)
@@ -337,9 +336,6 @@ class MainActivity : ComponentActivity() {
         // ---- 字幕样式
         root.addView(header("字幕样式"))
         val styleCard = card()
-        styleCard.addView(
-            switchRow("中日双语（上面小字日文）", Prefs.bilingual) { Prefs.bilingual = it }
-        )
         val fontLabel = label("字号：${Prefs.fontSizeSp}sp")
         styleCard.addView(fontLabel)
         styleCard.addView(
@@ -421,7 +417,6 @@ class MainActivity : ComponentActivity() {
         }
         batchCard.addView(selectedVideoView)
         batchCard.addView(button("选择视频文件", false) { videoLauncher.launch(arrayOf("video/*")) })
-        batchCard.addView(switchRow("双语（中文 + 日文）", Prefs.srtBilingual) { Prefs.srtBilingual = it })
         batchCard.addView(switchRow("导出 SRT（通用格式）", Prefs.exportSrt) { Prefs.exportSrt = it })
         batchCard.addView(switchRow("导出 ASS（带字体/颜色/描边）", Prefs.exportAss) { Prefs.exportAss = it })
 
@@ -763,7 +758,7 @@ class MainActivity : ComponentActivity() {
         }
         Batch.result.value = ""
         try {
-            BatchSubtitleService.start(this, uri, selectedName, Prefs.srtBilingual)
+            BatchSubtitleService.start(this, uri, selectedName)
             toast("已开始，锁屏也会继续跑")
         } catch (t: Throwable) {
             toast("启动失败：${t.message}")

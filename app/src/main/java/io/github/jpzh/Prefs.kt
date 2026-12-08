@@ -99,12 +99,6 @@ object Prefs {
         }
 
     // ---------- 字幕外观 ----------
-    var bilingual: Boolean
-        get() = s().getBoolean("bilingual", true)
-        set(v) {
-            s().edit().putBoolean("bilingual", v).apply()
-        }
-
     var fontSizeSp: Int
         get() = s().getInt("font_sp", 22)
         set(v) {
@@ -123,12 +117,6 @@ object Prefs {
         set(v) = put("profiles_v1", v)
 
     // ---------- 视频批量出字幕 ----------
-    var srtBilingual: Boolean
-        get() = s().getBoolean("srt_bilingual", false)
-        set(v) {
-            s().edit().putBoolean("srt_bilingual", v).apply()
-        }
-
     var exportSrt: Boolean
         get() = s().getBoolean("export_srt", true)
         set(v) {

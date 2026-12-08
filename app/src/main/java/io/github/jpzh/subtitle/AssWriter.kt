@@ -3,7 +3,7 @@ package io.github.jpzh.subtitle
 import java.util.Locale
 
 /**
- * 带样式的 ASS 字幕（Advanced SubStation Alpha）。
+ * 带样式的 ASS 字幕（Advanced SubStation Alpha）。只出中文（没有译文时退回日文）。
  *
  * 相比 SRT，ASS 能写字体、字号、颜色、描边、阴影、位置——VLC / MX Player / PotPlayer / mpv
  * 都会按这些参数渲染，所以不用重编码视频就能"看起来像烧进去的"。
@@ -12,7 +12,7 @@ object AssWriter {
 
     data class Style(
         val fontName: String,
-        /** ASS 以 PlayResY=1080 为基准，48 大约等于 1080p 下 48px */
+        /** ASS 以 PlayResY=1080 为基准，52 大约等于 1080p 下 52px */
         val fontSize: Int,
         /** ARGB */
         val primaryColor: Int,
@@ -20,8 +20,7 @@ object AssWriter {
         val outlineWidth: Int,
         val shadow: Int,
         /** 距底部百分比 -> MarginV */
-        val marginVPercent: Int,
-        val bilingual: Boolean
+        val marginVPercent: Int
     )
 
     fun build(entries: List<SrtWriter.Entry>, style: Style): String {
@@ -66,18 +65,13 @@ object AssWriter {
         entries.forEach { e ->
             val zh = e.zh.trim()
             val jp = e.jp.trim()
-            if (zh.isEmpty() && jp.isEmpty()) return@forEach
+            val text = escape(if (zh.isNotEmpty()) zh else jp)
+            if (text.isEmpty()) return@forEach
 
             var start = if (e.startMs > lastEnd) e.startMs else lastEnd + 1
             var end = e.endMs
             if (end < start + 500) end = start + 500
             lastEnd = end
-
-            val text = when {
-                zh.isEmpty() -> escape(jp)
-                style.bilingual && jp.isNotEmpty() -> escape(zh) + "\\N" + escape(jp)
-                else -> escape(zh)
-            }
 
             sb.append("Dialogue: 0,")
             sb.append(ts(start)).append(',').append(ts(end))

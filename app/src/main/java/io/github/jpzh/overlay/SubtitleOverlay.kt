@@ -33,7 +33,6 @@ class SubtitleOverlay(private val context: Context) {
     private val density = context.resources.displayMetrics.density
 
     private var root: FrameLayout? = null
-    private var jpView: TextView? = null
     private var zhView: TextView? = null
     private var cardLp: WindowManager.LayoutParams? = null
 
@@ -69,23 +68,18 @@ class SubtitleOverlay(private val context: Context) {
         }
     }
 
-    fun update(jp: String, zh: String, bilingual: Boolean) {
+    /** 单语字幕：有中文显示中文，没有就退回日文原文。 */
+    fun update(jp: String, zh: String) {
         main.post {
             val z = zhView
-            val j = jpView
             val r = root
-            if (z == null || j == null || r == null) return@post
+            if (z == null || r == null) return@post
 
             val hasZh = zh.isNotBlank()
             val size = Prefs.fontSizeSp.toFloat()
 
             z.text = if (hasZh) zh else jp
             z.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (hasZh) size else (size - 2).coerceAtLeast(10f))
-
-            val showJp = bilingual && hasZh && jp.isNotBlank()
-            j.text = jp
-            j.visibility = if (showJp) View.VISIBLE else View.GONE
-            j.setTextSize(TypedValue.COMPLEX_UNIT_SP, (size - 7).coerceAtLeast(10f))
 
             if (!userHidden) {
                 r.visibility = View.VISIBLE
@@ -98,7 +92,6 @@ class SubtitleOverlay(private val context: Context) {
     fun clear() {
         main.post {
             zhView?.text = ""
-            jpView?.text = ""
         }
     }
 
@@ -108,7 +101,6 @@ class SubtitleOverlay(private val context: Context) {
             safeRemove(root)
             safeRemove(handle)
             root = null
-            jpView = null
             zhView = null
             handle = null
             cardLp = null
@@ -140,14 +132,6 @@ class SubtitleOverlay(private val context: Context) {
     private fun attachCard() {
         val size = Prefs.fontSizeSp.toFloat()
 
-        val jp = TextView(context).apply {
-            setTextColor(0xFFD9E2EC.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, (size - 7).coerceAtLeast(10f))
-            gravity = Gravity.CENTER
-            maxLines = 3
-            visibility = View.GONE
-        }
-
         val zh = TextView(context).apply {
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, size)
@@ -166,13 +150,6 @@ class SubtitleOverlay(private val context: Context) {
                 setColor(0xB8000000.toInt())
                 setStroke(dp(1), 0x33FFFFFF)
             }
-            addView(
-                jp,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            )
             addView(
                 zh,
                 LinearLayout.LayoutParams(
@@ -210,7 +187,6 @@ class SubtitleOverlay(private val context: Context) {
 
         wm.addView(outer, lp)
         root = outer
-        jpView = jp
         zhView = zh
         cardLp = lp
     }

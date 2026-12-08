@@ -29,8 +29,8 @@ android {
         applicationId = "io.github.jpzh"
         minSdk = 29          // 内录音频采集(AudioPlaybackCapture)从 Android 10 开始
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 6
+        versionName = "0.6.0"
         if (withWhisper) {
             ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }

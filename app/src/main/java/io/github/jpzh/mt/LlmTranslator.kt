@@ -43,11 +43,14 @@ class LlmTranslator(
                 append("【待翻译】\n").append(src)
             }
 
-            val system = Prefs.mtPrompt.trim().ifBlank { DEFAULT_PROMPT }
+            // 提示词完全由用户填写；留空就只发 user 消息，不带 system
+            val system = Prefs.mtPrompt.trim()
 
             val messages = JSONArray()
-                .put(JSONObject().put("role", "system").put("content", system))
-                .put(JSONObject().put("role", "user").put("content", user))
+            if (system.isNotEmpty()) {
+                messages.put(JSONObject().put("role", "system").put("content", system))
+            }
+            messages.put(JSONObject().put("role", "user").put("content", user))
 
             val payload = JSONObject()
                 .put("model", model)
@@ -95,20 +98,5 @@ class LlmTranslator(
             "这段内容", "您提供", "输入内容", "请发送"
         )
         return markers.any { s.contains(it) }
-    }
-
-    companion object {
-        /** 界面上可以改，这里是默认值。 */
-        const val DEFAULT_PROMPT =
-            "你是专业的日语影视字幕翻译器。用户给你【上文】和【待翻译】。\n" +
-                "规则：\n" +
-                "1. 只翻译【待翻译】那一句，输出简体中文。\n" +
-                "2. 不要解释、不要提问、不要复述原文、不要加引号、不要加\"译文：\"之类前缀。\n" +
-                "3. 句末不要加句号、逗号——字幕惯例；问号感叹号也尽量省掉。\n" +
-                "4. 一句话控制在 18 个汉字以内，太长就意译压缩。\n" +
-                "5. 人名、地名、称呼跟【上文】里的译法保持一致。\n" +
-                "6. ね/よ/かよ/ってば 这类语气词按中文语感处理，不要音译。\n" +
-                "7. 如果【待翻译】是空的、只有标点、或者根本读不成句子，直接输出空内容，不要解释。\n" +
-                "8. 不要编造台词里没有的信息。"
     }
 }

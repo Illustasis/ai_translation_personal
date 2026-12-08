@@ -56,14 +56,12 @@ class BatchSubtitleService : Service() {
 
         const val EXTRA_URI = "extra_uri"
         const val EXTRA_TITLE = "extra_title"
-        const val EXTRA_BILINGUAL = "extra_bilingual"
         const val ACTION_CANCEL = "io.github.jpzh.action.BATCH_CANCEL"
 
-        fun start(context: Context, uri: Uri, title: String, bilingual: Boolean) {
+        fun start(context: Context, uri: Uri, title: String) {
             val intent = Intent(context, BatchSubtitleService::class.java)
                 .putExtra(EXTRA_URI, uri.toString())
                 .putExtra(EXTRA_TITLE, title)
-                .putExtra(EXTRA_BILINGUAL, bilingual)
             context.startForegroundService(intent)
         }
 
@@ -108,7 +106,6 @@ class BatchSubtitleService : Service() {
 
         val uriStr = intent?.getStringExtra(EXTRA_URI)
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "video"
-        val bilingual = intent?.getBooleanExtra(EXTRA_BILINGUAL, false) ?: false
         if (uriStr.isNullOrBlank()) {
             stopSelf()
             return START_NOT_STICKY
@@ -135,7 +132,7 @@ class BatchSubtitleService : Service() {
         Batch.running.value = true
         Batch.phase.value = "解码音频…"
 
-        jobThread = Thread({ runJob(Uri.parse(uriStr), title, bilingual) }, "batch-job").also {
+        jobThread = Thread({ runJob(Uri.parse(uriStr), title) }, "batch-job").also {
             it.start()
         }
         return START_NOT_STICKY
@@ -143,7 +140,7 @@ class BatchSubtitleService : Service() {
 
     // ---------------------------------------------------------------- 主流程
 
-    private fun runJob(uri: Uri, title: String, bilingual: Boolean) {
+    private fun runJob(uri: Uri, title: String) {
         val pcmFile = File(cacheDir, "jpzh_${System.currentTimeMillis()}.pcm")
         try {
             asr = AsrEngines.create(this)
@@ -171,7 +168,7 @@ class BatchSubtitleService : Service() {
             if (!processSegments(pcmFile)) return
             if (cancelled) return
 
-            writeFiles(title, bilingual)
+            writeFiles(title)
         } catch (t: Throwable) {
             if (!cancelled) Batch.phase.value = "失败：${t.message}"
         } finally {
@@ -340,7 +337,7 @@ class BatchSubtitleService : Service() {
         return null
     }
 
-    private fun writeFiles(title: String, bilingual: Boolean) {
+    private fun writeFiles(title: String) {
         Batch.phase.value = "写文件…"
 
         val base = title.substringBeforeLast('.').ifBlank { title }.ifBlank { "video" }
@@ -351,7 +348,7 @@ class BatchSubtitleService : Service() {
         val saved = ArrayList<String>()
         try {
             if (wantSrt) {
-                val bytes = SrtWriter.build(entries, bilingual).toByteArray(Charsets.UTF_8)
+                val bytes = SrtWriter.build(entries).toByteArray(Charsets.UTF_8)
                 saved.add(OutTarget.save(this, "$base.jpzh.srt", "application/x-subrip", bytes))
             }
             if (wantAss) {
@@ -362,8 +359,7 @@ class BatchSubtitleService : Service() {
                     outlineColor = Prefs.subOutlineColor,
                     outlineWidth = Prefs.subOutline,
                     shadow = Prefs.subShadow,
-                    marginVPercent = Prefs.subMarginV,
-                    bilingual = bilingual
+                    marginVPercent = Prefs.subMarginV
                 )
                 val bytes = AssWriter.build(entries, style).toByteArray(Charsets.UTF_8)
                 saved.add(OutTarget.save(this, "$base.jpzh.ass", "text/x-ssa", bytes))
