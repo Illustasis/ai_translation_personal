@@ -5,15 +5,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.net.Uri
-import android.os.Environment
 import android.os.IBinder
-import android.provider.MediaStore
 import io.github.jpzh.asr.AsrEngine
 import io.github.jpzh.asr.AsrEngines
 import io.github.jpzh.audio.SpeechSegment
@@ -21,6 +18,8 @@ import io.github.jpzh.audio.VadSegmenter
 import io.github.jpzh.mt.NoopTranslator
 import io.github.jpzh.mt.Translator
 import io.github.jpzh.mt.Translators
+import io.github.jpzh.subtitle.AssWriter
+import io.github.jpzh.subtitle.OutTarget
 import io.github.jpzh.subtitle.SrtWriter
 import io.github.jpzh.video.AudioDecoder
 import kotlinx.coroutines.runBlocking
@@ -80,9 +79,17 @@ class BatchSubtitleService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_CANCEL) {
+            val active = jobThread?.isAlive == true
             cancelled = true
             queue.offer(poison)
-            Batch.phase.value = "正在取消…"
+            if (active) {
+                Batch.phase.value = "正在取消…"
+            } else {
+                // 服务已经被拉起来了但没有在跑任务：直接收摊，别把界面卡在"正在取消"
+                Batch.phase.value = "已取消"
+                Batch.running.value = false
+                stopSelf()
+            }
             return START_NOT_STICKY
         }
 
@@ -235,9 +242,32 @@ class BatchSubtitleService : Service() {
         }
 
         Batch.phase.value = "写文件…"
-        val text = SrtWriter.build(entries, bilingual)
-        val path = try {
-            saveSrt(title, text)
+
+        val base = title.substringBeforeLast('.').ifBlank { title }.ifBlank { "video" }
+        var wantSrt = Prefs.exportSrt
+        val wantAss = Prefs.exportAss
+        if (!wantSrt && !wantAss) wantSrt = true
+
+        val saved = ArrayList<String>()
+        try {
+            if (wantSrt) {
+                val bytes = SrtWriter.build(entries, bilingual).toByteArray(Charsets.UTF_8)
+                saved.add(OutTarget.save(this, "$base.jpzh.srt", "application/x-subrip", bytes))
+            }
+            if (wantAss) {
+                val style = AssWriter.Style(
+                    fontName = Prefs.subFont,
+                    fontSize = Prefs.subFontSize,
+                    primaryColor = Prefs.subColor,
+                    outlineColor = Prefs.subOutlineColor,
+                    outlineWidth = Prefs.subOutline,
+                    shadow = Prefs.subShadow,
+                    marginVPercent = Prefs.subMarginV,
+                    bilingual = bilingual
+                )
+                val bytes = AssWriter.build(entries, style).toByteArray(Charsets.UTF_8)
+                saved.add(OutTarget.save(this, "$base.jpzh.ass", "text/x-ssa", bytes))
+            }
         } catch (t: Throwable) {
             Batch.phase.value = "保存失败：${t.message}"
             Batch.running.value = false
@@ -248,31 +278,9 @@ class BatchSubtitleService : Service() {
         Batch.progress.value = 1f
         Batch.phase.value = "完成"
         Batch.detail.value = "${entries.size} 条字幕"
-        Batch.result.value = "已保存：$path"
+        Batch.result.value = "已保存：${saved.joinToString("；")}"
         Batch.running.value = false
         stopSelf()
-    }
-
-    private fun saveSrt(title: String, text: String): String {
-        val base = title.substringBeforeLast('.')
-            .ifBlank { title }
-            .ifBlank { "video" }
-        val name = "$base.jpzh.srt"
-
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-            put(MediaStore.MediaColumns.MIME_TYPE, "application/x-subrip")
-            put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/JpZhSub")
-        }
-        val resolver = contentResolver
-        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            ?: throw IllegalStateException("建不了文件")
-        resolver.openOutputStream(uri)?.use { out ->
-            out.write(text.toByteArray(Charsets.UTF_8))
-            out.flush()
-        } ?: throw IllegalStateException("打不开输出流")
-
-        return "Download/JpZhSub/$name"
     }
 
     /** 把断句结果塞进队列；队列满就等，形成背压。返回 false 表示被取消。 */

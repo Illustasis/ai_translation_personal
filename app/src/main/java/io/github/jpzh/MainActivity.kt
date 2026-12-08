@@ -34,6 +34,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import io.github.jpzh.subtitle.OutTarget
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -58,11 +59,30 @@ class MainActivity : ComponentActivity() {
     private lateinit var batchResult: TextView
     private lateinit var batchBar: ProgressBar
     private lateinit var batchStart: Button
+    private lateinit var outTargetView: TextView
+    private lateinit var fontField: EditText
+
+    private var stylePreview: TextView? = null
 
     private var selectedUri: Uri? = null
     private var selectedName: String = ""
 
     private var pendingStart = false
+
+    private val folderLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            if (uri != null) {
+                runCatching {
+                    contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
+                }
+                Prefs.outTreeUri = uri.toString()
+                Prefs.outTreeName = OutTarget.readableTreeName(uri)
+                updateOutTargetView()
+            }
+        }
 
     private val videoLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -297,6 +317,63 @@ class MainActivity : ComponentActivity() {
         styleCard.addView(note("悬浮窗右侧的小圆钮可以上下拖动改位置，点一下可以临时收起/展开。"))
         root.addView(styleCard)
 
+        // ---- 导出字幕的样式（SRT/ASS 共用，ASS 才带样式）
+        root.addView(header("字幕样式（导出用）"))
+        val subStyleCard = card()
+        subStyleCard.addView(note("这些设置只影响导出的字幕文件：ASS 会把字体/颜色/描边写进去，播放器按它渲染。"))
+        fontField = field("字体名，例如 Microsoft YaHei", Prefs.subFont) { Prefs.subFont = it }
+        subStyleCard.addView(fontField)
+
+        val sizeLabel = label("字号：${Prefs.subFontSize}")
+        subStyleCard.addView(sizeLabel)
+        subStyleCard.addView(
+            slider(24, 96, Prefs.subFontSize) { v ->
+                Prefs.subFontSize = v
+                sizeLabel.text = "字号：$v"
+                updatePreview()
+            }
+        )
+
+        subStyleCard.addView(label("文字颜色"))
+        subStyleCard.addView(
+            colorRow(Prefs.subColor) { c ->
+                Prefs.subColor = c
+                updatePreview()
+            }
+        )
+
+        val outlineLabel = label("描边宽度：${Prefs.subOutline}")
+        subStyleCard.addView(outlineLabel)
+        subStyleCard.addView(
+            slider(0, 5, Prefs.subOutline) { v ->
+                Prefs.subOutline = v
+                outlineLabel.text = "描边宽度：$v"
+                updatePreview()
+            }
+        )
+
+        subStyleCard.addView(label("描边颜色"))
+        subStyleCard.addView(colorRow(Prefs.subOutlineColor) { c -> Prefs.subOutlineColor = c })
+
+        val marginLabel = label("距底部：${Prefs.subMarginV}%")
+        subStyleCard.addView(marginLabel)
+        subStyleCard.addView(
+            slider(5, 60, Prefs.subMarginV) { v ->
+                Prefs.subMarginV = v
+                marginLabel.text = "距底部：$v%"
+            }
+        )
+
+        val preview = TextView(this).apply {
+            text = "字幕预览 あいうえお 你好"
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, dp(2))
+        }
+        stylePreview = preview
+        subStyleCard.addView(preview)
+        updatePreview()
+        root.addView(subStyleCard)
+
         // ---- 视频批量出字幕
         root.addView(header("视频生成字幕（离线批处理）"))
         val batchCard = card()
@@ -310,14 +387,46 @@ class MainActivity : ComponentActivity() {
         }
         batchCard.addView(selectedVideoView)
         batchCard.addView(button("选择视频文件", false) { videoLauncher.launch(arrayOf("video/*")) })
-        batchCard.addView(switchRow("双语 SRT（中文 + 日文）", Prefs.srtBilingual) { Prefs.srtBilingual = it })
+        batchCard.addView(switchRow("双语（中文 + 日文）", Prefs.srtBilingual) { Prefs.srtBilingual = it })
+        batchCard.addView(switchRow("导出 SRT（通用格式）", Prefs.exportSrt) { Prefs.exportSrt = it })
+        batchCard.addView(switchRow("导出 ASS（带字体/颜色/描边）", Prefs.exportAss) { Prefs.exportAss = it })
+
+        outTargetView = TextView(this).apply {
+            text = ""
+            setTextColor(c(0xFF9AA7B4))
+            textSize = 12f
+            setPadding(0, dp(10), 0, dp(2))
+        }
+        batchCard.addView(outTargetView)
+        val outRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(4), 0, dp(2))
+        }
+        outRow.addView(
+            button("选输出文件夹", false) { folderLauncher.launch(null) },
+            LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(8) }
+        )
+        outRow.addView(
+            button("恢复默认", false) {
+                Prefs.outTreeUri = ""
+                Prefs.outTreeName = ""
+                updateOutTargetView()
+            },
+            LinearLayout.LayoutParams(0, dp(38), 1f)
+        )
+        batchCard.addView(outRow)
+        updateOutTargetView()
+
+        batchCard.addView(
+            button("硬字幕 ffmpeg 命令", false) { showFfmpegDialog() }
+        )
 
         val batchRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(10), 0, dp(2))
         }
         batchStart = button("开始生成", true) { startBatch() }
-        val batchCancel = button("取消", false) { BatchSubtitleService.cancel(this@MainActivity) }
+        val batchCancel = button("取消", false) { cancelBatch() }
         batchRow.addView(batchStart, LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(10) })
         batchRow.addView(batchCancel, LinearLayout.LayoutParams(0, dp(44), 1f))
         batchCard.addView(batchRow)
@@ -624,6 +733,98 @@ class MainActivity : ComponentActivity() {
             toast("已开始，锁屏也会继续跑")
         } catch (t: Throwable) {
             toast("启动失败：${t.message}")
+        }
+    }
+
+    private fun cancelBatch() {
+        if (!Batch.running.value) {
+            Batch.phase.value = "待机"
+            toast("当前没有在跑的任务")
+            return
+        }
+        BatchSubtitleService.cancel(this)
+    }
+
+    private fun updateOutTargetView() {
+        val label = OutTarget.label()
+        outTargetView.text =
+            if (Prefs.outTreeUri.isBlank()) "输出位置：$label（默认）" else "输出位置：$label"
+    }
+
+    // ---------------------------------------------------------------- 字幕样式
+
+    private fun dot(color: Int, selected: Boolean) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(color)
+        setStroke(dp(if (selected) 3 else 2), if (selected) c(0xFF4C8DFF) else c(0xFF39434F))
+    }
+
+    private fun colorRow(current: Int, onPick: (Int) -> Unit): LinearLayout {
+        val colors = intArrayOf(
+            c(0xFFFFFFFF), c(0xFFFFFF00), c(0xFF00FFFF),
+            c(0xFF7CFC00), c(0xFFFF9AD5), c(0xFFFFA500), c(0xFF000000)
+        )
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        val views = ArrayList<View>()
+        val cols = ArrayList<Int>()
+
+        fun repaint(sel: Int) {
+            views.forEachIndexed { i, v -> v.background = dot(cols[i], cols[i] == sel) }
+        }
+
+        colors.forEach { col ->
+            val v = View(this).apply {
+                setOnClickListener {
+                    onPick(col)
+                    repaint(col)
+                }
+            }
+            views.add(v)
+            cols.add(col)
+            row.addView(
+                v,
+                LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                    rightMargin = dp(10)
+                    topMargin = dp(4)
+                }
+            )
+        }
+        repaint(current)
+        return row
+    }
+
+    private fun updatePreview() {
+        val p = stylePreview ?: return
+        p.setTextColor(Prefs.subColor)
+        p.textSize = (Prefs.subFontSize / 2.8f).coerceIn(12f, 34f)
+    }
+
+    private fun showFfmpegDialog() {
+        val cmd = "ffmpeg -i \"视频.mp4\" -vf \"ass=字幕.ass\" -c:v libx264 " +
+            "-crf 20 -preset medium -c:a copy \"视频-硬字幕.mp4\""
+        AlertDialog.Builder(this)
+            .setTitle("在电脑上烧硬字幕")
+            .setMessage(
+                "1. 视频和同名的 .ass 放同一个文件夹\n" +
+                    "2. 改命令里的文件名，终端跑一遍\n" +
+                    "3. -crf 20 是画质，数字越小越清晰、文件越大\n\n" +
+                    cmd
+            )
+            .setPositiveButton("复制命令") { _, _ -> copyToClipboard(cmd) }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
+    private fun copyToClipboard(text: String) {
+        try {
+            val cm = getSystemService(android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("ffmpeg", text))
+            toast("命令已复制")
+        } catch (t: Throwable) {
+            toast("复制失败：${t.message}")
         }
     }
 

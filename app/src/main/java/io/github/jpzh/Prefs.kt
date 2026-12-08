@@ -123,4 +123,69 @@ object Prefs {
         set(v) {
             s().edit().putBoolean("srt_bilingual", v).apply()
         }
+
+    var exportSrt: Boolean
+        get() = s().getBoolean("export_srt", true)
+        set(v) {
+            s().edit().putBoolean("export_srt", v).apply()
+        }
+
+    var exportAss: Boolean
+        get() = s().getBoolean("export_ass", true)
+        set(v) {
+            s().edit().putBoolean("export_ass", v).apply()
+        }
+
+    /** 输出文件夹（SAF tree uri），空 = Download/JpZhSub */
+    var outTreeUri: String
+        get() = str("out_tree_uri", "")
+        set(v) = put("out_tree_uri", v)
+
+    var outTreeName: String
+        get() = str("out_tree_name", "")
+        set(v) = put("out_tree_name", v)
+
+    // ---------- ASS 字幕样式 ----------
+    var subFont: String
+        get() = str("sub_font", "Microsoft YaHei")
+        set(v) = put("sub_font", v)
+
+    /** ASS 以 1080p 为基准，默认 52 */
+    var subFontSize: Int
+        get() = s().getInt("sub_font_size", 52)
+        set(v) {
+            s().edit().putInt("sub_font_size", v).apply()
+        }
+
+    /** 文字颜色 ARGB（默认白色不透明） */
+    var subColor: Int
+        get() = s().getInt("sub_color", 0xFFFFFFFF.toInt())
+        set(v) {
+            s().edit().putInt("sub_color", v).apply()
+        }
+
+    var subOutlineColor: Int
+        get() = s().getInt("sub_outline_color", 0xFF000000.toInt())
+        set(v) {
+            s().edit().putInt("sub_outline_color", v).apply()
+        }
+
+    var subOutline: Int
+        get() = s().getInt("sub_outline", 2)
+        set(v) {
+            s().edit().putInt("sub_outline", v).apply()
+        }
+
+    var subShadow: Int
+        get() = s().getInt("sub_shadow", 1)
+        set(v) {
+            s().edit().putInt("sub_shadow", v).apply()
+        }
+
+    /** 距底部百分比 5~90 */
+    var subMarginV: Int
+        get() = s().getInt("sub_margin_v", 12)
+        set(v) {
+            s().edit().putInt("sub_margin_v", v).apply()
+        }
 }
