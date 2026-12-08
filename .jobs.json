@@ -1,0 +1,121 @@
+{
+  "total_count": 1,
+  "jobs": [
+    {
+      "id": 147210190316,
+      "run_id": 47987127044,
+      "workflow_name": "Build APK",
+      "head_branch": "main",
+      "run_url": "https://api.github.com/repos/Illustasis/ai_translation_personal/actions/runs/47987127044",
+      "run_attempt": 1,
+      "node_id": "CR_kwDOWLBf2M8AAAAiRmk97A",
+      "head_sha": "926e572c8a4eb159dcb935e1862a492355afa10e",
+      "url": "https://api.github.com/repos/Illustasis/ai_translation_personal/actions/jobs/147210190316",
+      "html_url": "https://github.com/Illustasis/ai_translation_personal/actions/runs/47987127044/job/147210190316",
+      "status": "completed",
+      "conclusion": "failure",
+      "created_at": "2026-12-08T04:30:49Z",
+      "started_at": "2026-12-08T04:30:52Z",
+      "completed_at": "2026-12-08T04:32:25Z",
+      "name": "build",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 1,
+          "started_at": "2026-12-08T04:30:52Z",
+          "completed_at": "2026-12-08T04:30:55Z"
+        },
+        {
+          "name": "Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 2,
+          "started_at": "2026-12-08T04:30:55Z",
+          "completed_at": "2026-12-08T04:30:56Z"
+        },
+        {
+          "name": "Set up JDK 17",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 3,
+          "started_at": "2026-12-08T04:30:56Z",
+          "completed_at": "2026-12-08T04:30:56Z"
+        },
+        {
+          "name": "Set up Gradle 8.7",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 4,
+          "started_at": "2026-12-08T04:30:56Z",
+          "completed_at": "2026-12-08T04:31:03Z"
+        },
+        {
+          "name": "Ensure Android SDK bits",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 5,
+          "started_at": "2026-12-08T04:31:03Z",
+          "completed_at": "2026-12-08T04:31:03Z"
+        },
+        {
+          "name": "Build debug APK",
+          "status": "completed",
+          "conclusion": "failure",
+          "number": 6,
+          "started_at": "2026-12-08T04:31:03Z",
+          "completed_at": "2026-12-08T04:32:17Z"
+        },
+        {
+          "name": "Upload APK",
+          "status": "completed",
+          "conclusion": "skipped",
+          "number": 7,
+          "started_at": "2026-12-08T04:32:17Z",
+          "completed_at": "2026-12-08T04:32:17Z"
+        },
+        {
+          "name": "Post Set up Gradle 8.7",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 12,
+          "started_at": "2026-12-08T04:32:17Z",
+          "completed_at": "2026-12-08T04:32:23Z"
+        },
+        {
+          "name": "Post Set up JDK 17",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 13,
+          "started_at": "2026-12-08T04:32:23Z",
+          "completed_at": "2026-12-08T04:32:23Z"
+        },
+        {
+          "name": "Post Run actions/checkout@v4",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 14,
+          "started_at": "2026-12-08T04:32:23Z",
+          "completed_at": "2026-12-08T04:32:23Z"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success",
+          "number": 15,
+          "started_at": "2026-12-08T04:32:23Z",
+          "completed_at": "2026-12-08T04:32:23Z"
+        }
+      ],
+      "check_run_url": "https://api.github.com/repos/Illustasis/ai_translation_personal/check-runs/147210190316",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_id": 1000000000,
+      "runner_name": "GitHub Actions 1000000000",
+      "runner_group_id": 0,
+      "runner_group_name": "GitHub Actions"
+    }
+  ]
+}

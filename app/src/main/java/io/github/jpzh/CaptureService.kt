@@ -258,7 +258,6 @@ class CaptureService : Service() {
             .setContentTitle("日语实时字幕")
             .setContentText(if (Prefs.useMic) "麦克风采集中" else "内录采集中")
             .setOngoing(true)
-            .setSilent(true)
             .setContentIntent(openIntent)
             .addAction(
                 Notification.Action.Builder(
