@@ -123,7 +123,8 @@ class VadSegmenter(
                     SpeechSegment(
                         startMs = start * 1000L / sampleRate,
                         endMs = fed * 1000L / sampleRate,
-                        pcm = pcm
+                        pcm = pcm,
+                        startSample = start
                     )
                 )
             }

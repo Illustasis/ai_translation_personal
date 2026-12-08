@@ -377,7 +377,7 @@ class MainActivity : ComponentActivity() {
         // ---- 视频批量出字幕
         root.addView(header("视频生成字幕（离线批处理）"))
         val batchCard = card()
-        batchCard.addView(note("选一个本地视频，后台把整部跑成 .srt 字幕文件。适合提前给番剧做备案，不用盯着实时字幕。一份 24 分钟的番剧大概要跑十几分钟，锁屏也会继续。"))
+        batchCard.addView(note("选一个本地视频，后台把整部跑成字幕文件。流程是「整段解码 → 切分语音 → 识别翻译」，进度条会先快速走完解码，再按句数推进并给出剩余时间。锁屏也会继续。"))
 
         selectedVideoView = TextView(this).apply {
             text = "未选择视频"
