@@ -1,5 +1,9 @@
 # 日语实时字幕（JpZhSub）
 
+**构建状态：GitHub Actions 已编译通过**，产物 debug APK 约 73 MB（体积大头是 ML Kit 的离线翻译库）。
+只想跑云端翻译的话，把 `app/build.gradle.kts` 里的 `com.google.mlkit:translate` 依赖、`mt/MlKitTranslator.kt`
+和界面上的那个选项删掉，APK 能瘦到 10 MB 以内。
+
 把手机**正在播放的日语声音**实时识别成日文、翻译成中文，以悬浮字幕条叠在 App 上层。
 典型用途：看日剧 / 日综 / 生放送 / 直播 / 游戏实况，没有字幕的时候顶上。
 

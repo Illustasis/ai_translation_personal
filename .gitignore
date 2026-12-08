@@ -11,3 +11,10 @@ app/src/main/cpp/whisper.cpp/
 *.apk
 *.gguf
 *.bin
+*.zip
+
+# 本地临时文件
+.watch*.sh
+.jobs.json
+.logs*.zip
+.art.json
