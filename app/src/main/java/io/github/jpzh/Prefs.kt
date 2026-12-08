@@ -111,4 +111,16 @@ object Prefs {
         set(v) {
             s().edit().putInt("overlay_y", v).apply()
         }
+
+    // ---------- 配置档案 ----------
+    var profilesRaw: String
+        get() = str("profiles_v1", "")
+        set(v) = put("profiles_v1", v)
+
+    // ---------- 视频批量出字幕 ----------
+    var srtBilingual: Boolean
+        get() = s().getBoolean("srt_bilingual", false)
+        set(v) {
+            s().edit().putBoolean("srt_bilingual", v).apply()
+        }
 }

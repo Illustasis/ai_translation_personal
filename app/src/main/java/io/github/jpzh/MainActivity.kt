@@ -1,6 +1,7 @@
 package io.github.jpzh
 
 import android.Manifest
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
@@ -8,6 +9,7 @@ import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
@@ -18,6 +20,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
@@ -49,7 +52,33 @@ class MainActivity : ComponentActivity() {
     private lateinit var mtKeyField: EditText
     private lateinit var mtModelField: EditText
 
+    private lateinit var selectedVideoView: TextView
+    private lateinit var batchPhase: TextView
+    private lateinit var batchDetail: TextView
+    private lateinit var batchResult: TextView
+    private lateinit var batchBar: ProgressBar
+    private lateinit var batchStart: Button
+
+    private var selectedUri: Uri? = null
+    private var selectedName: String = ""
+
     private var pendingStart = false
+
+    private val videoLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                runCatching {
+                    contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+                selectedUri = uri
+                selectedName = queryDisplayName(uri)
+                selectedVideoView.text = selectedName
+                Batch.result.value = ""
+            }
+        }
 
     private val permLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
@@ -234,6 +263,23 @@ class MainActivity : ComponentActivity() {
         mtCard.addView(note("默认 deepseek-chat。别用 deepseek-reasoner，它要先推理一大段，字幕会卡好几秒。"))
         root.addView(mtCard)
 
+        // ---- 配置档案
+        root.addView(header("配置档案"))
+        val profileCard = card()
+        val profileRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        val saveBtn = button("存为档案", false) { saveProfileDialog() }
+        val loadBtn = button("载入", false) { loadProfileDialog() }
+        val delBtn = button("删除", false) { deleteProfileDialog() }
+        profileRow.addView(saveBtn, LinearLayout.LayoutParams(0, dp(40), 1.2f).apply { rightMargin = dp(8) })
+        profileRow.addView(loadBtn, LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(8) })
+        profileRow.addView(delBtn, LinearLayout.LayoutParams(0, dp(40), 1f))
+        profileCard.addView(profileRow)
+        profileCard.addView(note("把整套识别+翻译配置（含 Key）存成命名档案，换服务商时一秒切回来。"))
+        root.addView(profileCard)
+
         // ---- 字幕样式
         root.addView(header("字幕样式"))
         val styleCard = card()
@@ -250,6 +296,62 @@ class MainActivity : ComponentActivity() {
         )
         styleCard.addView(note("悬浮窗右侧的小圆钮可以上下拖动改位置，点一下可以临时收起/展开。"))
         root.addView(styleCard)
+
+        // ---- 视频批量出字幕
+        root.addView(header("视频生成字幕（离线批处理）"))
+        val batchCard = card()
+        batchCard.addView(note("选一个本地视频，后台把整部跑成 .srt 字幕文件。适合提前给番剧做备案，不用盯着实时字幕。一份 24 分钟的番剧大概要跑十几分钟，锁屏也会继续。"))
+
+        selectedVideoView = TextView(this).apply {
+            text = "未选择视频"
+            setTextColor(c(0xFF9AA7B4))
+            textSize = 12f
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        batchCard.addView(selectedVideoView)
+        batchCard.addView(button("选择视频文件", false) { videoLauncher.launch(arrayOf("video/*")) })
+        batchCard.addView(switchRow("双语 SRT（中文 + 日文）", Prefs.srtBilingual) { Prefs.srtBilingual = it })
+
+        val batchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, dp(2))
+        }
+        batchStart = button("开始生成", true) { startBatch() }
+        val batchCancel = button("取消", false) { BatchSubtitleService.cancel(this@MainActivity) }
+        batchRow.addView(batchStart, LinearLayout.LayoutParams(0, dp(44), 1f).apply { rightMargin = dp(10) })
+        batchRow.addView(batchCancel, LinearLayout.LayoutParams(0, dp(44), 1f))
+        batchCard.addView(batchRow)
+
+        batchBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 1000
+            progress = 0
+        }
+        batchCard.addView(
+            batchBar,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(18)).apply { topMargin = dp(10) }
+        )
+
+        batchPhase = TextView(this).apply {
+            text = "待机"
+            setTextColor(c(0xFF7FD1A0))
+            textSize = 12f
+            setPadding(0, dp(6), 0, dp(2))
+        }
+        batchDetail = TextView(this).apply {
+            text = ""
+            setTextColor(c(0xFF9AA7B4))
+            textSize = 12f
+        }
+        batchResult = TextView(this).apply {
+            text = ""
+            setTextColor(c(0xFFFFD479))
+            textSize = 12f
+            setPadding(0, dp(6), 0, 0)
+        }
+        batchCard.addView(batchPhase)
+        batchCard.addView(batchDetail)
+        batchCard.addView(batchResult)
+        root.addView(batchCard)
 
         // ---- 日志
         root.addView(header("日志"))
@@ -291,6 +393,26 @@ class MainActivity : ComponentActivity() {
                     Ui.running.collect { running ->
                         startBtn.text = if (running) "运行中…" else "开始字幕"
                         startBtn.alpha = if (running) 0.6f else 1f
+                    }
+                }
+                launch {
+                    Batch.phase.collect { batchPhase.text = it }
+                }
+                launch {
+                    Batch.detail.collect { batchDetail.text = it }
+                }
+                launch {
+                    Batch.result.collect { batchResult.text = it }
+                }
+                launch {
+                    Batch.progress.collect { p ->
+                        batchBar.progress = (p.coerceIn(0f, 1f) * 1000).toInt()
+                    }
+                }
+                launch {
+                    Batch.running.collect { r ->
+                        batchStart.text = if (r) "生成中…" else "开始生成"
+                        batchStart.alpha = if (r) 0.6f else 1f
                     }
                 }
             }
@@ -385,6 +507,125 @@ class MainActivity : ComponentActivity() {
     private fun hasAudioPermission(): Boolean =
         ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
+
+    // ---------------------------------------------------------------- 配置档案
+
+    private fun saveProfileDialog() {
+        val input = EditText(this).apply {
+            hint = "档案名"
+            setText(guessProfileName())
+            setSingleLine(true)
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("保存当前配置为档案")
+            .setView(input)
+            .setPositiveButton("保存") { _, _ ->
+                val name = input.text.toString().trim().ifBlank { "档案" }
+                Profiles.upsert(Profiles.current(name))
+                toast("已保存档案：$name")
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun loadProfileDialog() {
+        val items = Profiles.list()
+        if (items.isEmpty()) {
+            toast("还没存过档案，先点「存为档案」")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("载入哪套配置")
+            .setItems(items.map { it.name }.toTypedArray()) { _, which ->
+                val p = items[which]
+                Profiles.apply(p)
+                refreshFields()
+                toast("已切换到 ${p.name}")
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun deleteProfileDialog() {
+        val items = Profiles.list()
+        if (items.isEmpty()) {
+            toast("没有可删除的档案")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("删除哪个档案")
+            .setItems(items.map { it.name }.toTypedArray()) { _, which ->
+                Profiles.remove(items[which].name)
+                toast("已删除 ${items[which].name}")
+            }
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    private fun refreshFields() {
+        setField(asrUrlField, Prefs.asrUrl)
+        setField(asrKeyField, Prefs.asrKey)
+        setField(asrModelField, Prefs.asrModel)
+        setField(mtUrlField, Prefs.mtUrl)
+        setField(mtKeyField, Prefs.mtKey)
+        setField(mtModelField, Prefs.mtModel)
+    }
+
+    private fun guessProfileName(): String {
+        fun host(url: String): String = try {
+            java.net.URI(url.trim()).host?.removePrefix("api.")?.substringBefore('.') ?: ""
+        } catch (_: Exception) {
+            ""
+        }
+
+        val a = host(Prefs.asrUrl)
+        val m = host(Prefs.mtUrl)
+        return when {
+            a.isNotEmpty() && m.isNotEmpty() -> "$a + $m"
+            a.isNotEmpty() -> a
+            else -> "新档案"
+        }
+    }
+
+    // ---------------------------------------------------------------- 批量字幕
+
+    private fun queryDisplayName(uri: Uri): String {
+        var name = uri.lastPathSegment ?: "video"
+        try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c ->
+                    if (c.moveToFirst()) {
+                        val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) {
+                            val v = c.getString(idx)
+                            if (!v.isNullOrBlank()) name = v
+                        }
+                    }
+                }
+        } catch (_: Throwable) {
+        }
+        return name
+    }
+
+    private fun startBatch() {
+        val uri = selectedUri
+        if (uri == null) {
+            toast("先点「选择视频文件」")
+            return
+        }
+        if (Batch.running.value) {
+            toast("已经在生成了")
+            return
+        }
+        Batch.result.value = ""
+        try {
+            BatchSubtitleService.start(this, uri, selectedName, Prefs.srtBilingual)
+            toast("已开始，锁屏也会继续跑")
+        } catch (t: Throwable) {
+            toast("启动失败：${t.message}")
+        }
+    }
 
     // ---------------------------------------------------------------- 小组件
 

@@ -32,3 +32,22 @@ object Ui {
         log.value = ""
     }
 }
+
+/**
+ * 视频批量出字幕的运行状态。
+ */
+object Batch {
+    val running = MutableStateFlow(false)
+    val phase = MutableStateFlow("待机")
+    val progress = MutableStateFlow(0f)
+    val detail = MutableStateFlow("")
+    val result = MutableStateFlow("")
+
+    fun reset() {
+        running.value = false
+        phase.value = "准备中…"
+        progress.value = 0f
+        detail.value = ""
+        result.value = ""
+    }
+}

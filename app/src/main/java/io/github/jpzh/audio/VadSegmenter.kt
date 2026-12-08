@@ -3,7 +3,7 @@ package io.github.jpzh.audio
 /**
  * 基于能量的语音端点检测。
  *
- * 输入 16 kHz mono PCM16 的连续流，输出"一句话"的片段：
+ * 输入 16 kHz mono PCM16 的连续流，输出"一句话"的片段（带在整段音频里的起止毫秒）：
  *  - 检测到连续有人声 -> 开始累积（带 300 ms 预录）
  *  - 静音超过 450 ms -> 收尾输出
  *  - 超过 7 s 仍在说 -> 强制切段，避免字幕延迟无限变长
@@ -12,25 +12,28 @@ package io.github.jpzh.audio
 class VadSegmenter(
     private val sampleRate: Int = 16000,
     private val sensitivity: Float = 1.0f,
-    private val onSegment: (ShortArray) -> Unit
+    private val onSegment: (SpeechSegment) -> Unit
 ) {
     private val frameSize = sampleRate / 50                 // 20 ms
     private val preRollLen = sampleRate * 300 / 1000        // 300 ms
     private val minVoiced = sampleRate * 200 / 1000         // 200 ms
     private val silenceHang = sampleRate * 450 / 1000       // 450 ms
-    private val maxLen = sampleRate * 7                     // 7 s 强制切段，控制延迟
+    private val softMaxLen = sampleRate * 7                 // 7 s 强制切段，控制延迟
 
     private val frame = ShortArray(frameSize)
     private var frameFill = 0
 
     private val preRoll = ShortBuf(preRollLen * 2)
-    private val cur = ShortBuf(maxLen + silenceHang + preRollLen + frameSize * 4)
+    private val cur = ShortBuf(softMaxLen + silenceHang + preRollLen + frameSize * 4)
 
     private var noiseFloor = 200.0
     private var inSpeech = false
     private var silenceAcc = 0
     private var voicedAcc = 0
     private var voicedRun = 0
+
+    /** 已经喂进来的总采样数，用来算时间戳。 */
+    private var fed = 0L
 
     fun feed(pcm: ShortArray) {
         var i = 0
@@ -39,6 +42,7 @@ class VadSegmenter(
             System.arraycopy(pcm, i, frame, frameFill, take)
             frameFill += take
             i += take
+            fed += take
             if (frameFill == frameSize) {
                 onFrame(frame)
                 frameFill = 0
@@ -52,6 +56,7 @@ class VadSegmenter(
         voicedAcc = 0
         voicedRun = 0
         frameFill = 0
+        fed = 0
         cur.clear()
         preRoll.clear()
     }
@@ -103,8 +108,8 @@ class VadSegmenter(
             silenceAcc += frameSize
         }
 
-        if (silenceAcc >= silenceHang || cur.size >= maxLen) {
-            val seg = cur.toArray()
+        if (silenceAcc >= silenceHang || cur.size >= softMaxLen) {
+            val pcm = cur.toArray()
             val hadVoice = voicedAcc >= minVoiced
             inSpeech = false
             silenceAcc = 0
@@ -112,7 +117,16 @@ class VadSegmenter(
             voicedRun = 0
             cur.clear()
             preRoll.clear()
-            if (hadVoice) onSegment(seg)
+            if (hadVoice) {
+                val start = fed - pcm.size
+                onSegment(
+                    SpeechSegment(
+                        startMs = start * 1000L / sampleRate,
+                        endMs = fed * 1000L / sampleRate,
+                        pcm = pcm
+                    )
+                )
+            }
         }
     }
 }

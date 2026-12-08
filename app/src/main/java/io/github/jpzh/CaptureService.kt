@@ -143,7 +143,7 @@ class CaptureService : Service() {
         acquireWakeLock()
 
         val vad = VadSegmenter(16000, Prefs.vadSensitivity) { seg ->
-            queue.trySend(seg)
+            queue.trySend(seg.pcm)
         }
 
         val cap = AudioCapture(
